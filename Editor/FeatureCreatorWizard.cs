@@ -314,6 +314,12 @@ namespace ScreenSystem.Editor
             AssetDatabase.SaveAssetIfDirty(definition);
 
             ScreenRegistrySync.Sync(logChanges: false);
+            // In the Editor, ScreenIds follows from an EditorApplication.delayCall after the import (ScreenRegistrySync).
+            // A batch mode run exits before any delayCall, so code that uses the new screen's id wouldn't compile:
+            // write it now.
+            if (Application.isBatchMode)
+                ScreenIdsGenerator.WriteIfChanged();
+
             return definition;
         }
 
