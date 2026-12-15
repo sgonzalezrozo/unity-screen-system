@@ -13,6 +13,7 @@
 |---|---|
 | `Tools/Screen System/Setup` | Create the required project assets, the modal backdrop and the special screens. Running it again repairs them. |
 | `Tools/Screen System/Documentation` | Open this documentation in the browser |
+| `ScreenSystemSetup.SetupProjectNonInteractive(options)` | The same setup from code, without dialogs, for batch mode (`-executeMethod`) and project setup tools. `options.CreateSpecialScreens` replaces the special screens dialog; `options.ScreenIdsPath` sets where ScreenIds goes when it creates the settings. Returns what it created. |
 | `ScreenManager` Inspector > **Create Special Screens** | Create the splash and quit confirmation screens that are missing |
 | `ScreenRegistry` Inspector > **Rebuild Registry from Assets** | Repair the registry. It already updates when `ScreenDefinition` assets change. |
 | `ScreenManager` Inspector > **Open Screen Manager Window** | In Play Mode: what the next back does, what's rendering now from front to back (with the blur or dim), the back stack down to the root with each screen's layers, and Back, Dismiss Alert, Close All and Pop To buttons |

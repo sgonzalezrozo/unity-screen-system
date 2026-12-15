@@ -11,6 +11,22 @@ using Image = UnityEngine.UI.Image;
 
 namespace ScreenSystem.Editor
 {
+    /// <summary>What <see cref="ScreenSystemSetup.SetupProjectNonInteractive"/> does besides the always-needed files.</summary>
+    public sealed class ScreenSystemSetupOptions
+    {
+        /// <summary>Where ScreenIds is generated, for settings this setup creates. Null keeps the default; existing settings keep theirs.</summary>
+        public string ScreenIdsPath;
+
+        /// <summary>Create the missing special screens (splash and quit confirmation) as plain screens to redesign.</summary>
+        public bool CreateSpecialScreens;
+    }
+
+    /// <summary>What a setup run created or repaired, in order. Empty when the project was already set up.</summary>
+    public sealed class ScreenSystemSetupReport
+    {
+        public readonly List<string> Done = new();
+    }
+
     public static class ScreenSystemSetup
     {
         private const string RESOURCES_PATH = "Assets/Resources/Tools/Screen System";
@@ -22,16 +38,55 @@ namespace ScreenSystem.Editor
         [MenuItem("Tools/Screen System/Setup", priority = 1)]
         public static void SetupProject()
         {
-            Debug.Log("[ScreenSystem Setup] Starting ScreenSystem setup...");
-            SetupCommonFiles();
-
-            // An existing prefab is kept, but gets the modal backdrop if it's missing or outdated.
-            if (!CreateScreenSystemPrefab_UIToolkit())
-                ScreenSystemBackdropBuilder.EnsureInPrefab();
-            EnsureAddressablesSettings();
-            AssetDatabase.Refresh();
+            SetupProjectNonInteractive();
             ShowCompletionDialog("UIToolkit");
             OfferSpecialScreens();
+        }
+
+        /// <summary>
+        /// The whole setup without dialogs, for batch mode and tools that set up a project: folders, settings and
+        /// registry, the ScreenSystem prefab with its backdrop, GlobalPanelSettings and the Addressables settings.
+        /// Idempotent: what exists is kept (an existing prefab only gets its backdrop rebuilt).
+        /// </summary>
+        public static ScreenSystemSetupReport SetupProjectNonInteractive(ScreenSystemSetupOptions options = null)
+        {
+            options ??= new ScreenSystemSetupOptions();
+            var report = new ScreenSystemSetupReport();
+            Debug.Log("[ScreenSystem Setup] Starting ScreenSystem setup...");
+
+            bool hadSettings = AssetDatabase.LoadAssetAtPath<ScreenSystemSettings>($"{SCRIPTABLES_PATH}/{SETTINGS_FILE}") != null
+                               || AssetDatabase.FindAssets("t:ScreenSystemSettings").Length > 0;
+            bool hadRegistry = AssetDatabase.FindAssets("t:ScreenRegistry").Length > 0;
+            SetupCommonFiles();
+            ScreenSystemSettings settings = AssetDatabase.LoadAssetAtPath<ScreenSystemSettings>($"{SCRIPTABLES_PATH}/{SETTINGS_FILE}");
+            if (!hadSettings)
+            {
+                report.Done.Add("ScreenSystemSettings");
+                if (settings != null && !string.IsNullOrEmpty(options.ScreenIdsPath))
+                {
+                    settings.ScreenIdsPath = options.ScreenIdsPath;
+                    EditorUtility.SetDirty(settings);
+                    AssetDatabase.SaveAssets();
+                }
+            }
+            if (!hadRegistry)
+                report.Done.Add("ScreenRegistry");
+
+            // An existing prefab is kept, but gets the modal backdrop if it's missing or outdated.
+            if (CreateScreenSystemPrefab_UIToolkit())
+                report.Done.Add("ScreenSystem prefab");
+            else if (ScreenSystemBackdropBuilder.EnsureInPrefab())
+                report.Done.Add("ScreenSystem prefab backdrop");
+            if (CreateGlobalPanelSettings())
+                report.Done.Add("GlobalPanelSettings");
+            if (EnsureAddressablesSettings())
+                report.Done.Add("Addressables settings");
+            AssetDatabase.Refresh();
+
+            if (options.CreateSpecialScreens && SpecialScreensCreator.Missing().Count > 0)
+                foreach (string created in SpecialScreensCreator.Create())
+                    report.Done.Add("Special screen " + created);
+            return report;
         }
 
         // Every game needs a splash and a quit confirmation, so they're offered right away rather than found later.
@@ -266,8 +321,6 @@ namespace ScreenSystem.Editor
             // The blurred snapshot and the dim behind modals and alerts.
             ScreenSystemBackdropBuilder.Build(root.transform);
 
-            // Create Global PanelSettings for UIToolkit
-            CreateGlobalPanelSettings();
 
              // Save as prefab
              GameObject prefabAsset = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
@@ -298,16 +351,14 @@ namespace ScreenSystem.Editor
              Debug.Log("[ScreenSystem Setup] DarkOverlay created for UIToolkit (bare Transform, inactive)");
          }
 
-        private static void CreateGlobalPanelSettings()
+        // Returns true if it created the asset.
+        private static bool CreateGlobalPanelSettings()
         {
             string panelSettingsPath = $"{PREFABS_PATH}/GlobalPanelSettings.asset";
 
             // Check if GlobalPanelSettings already exists
             if (File.Exists(panelSettingsPath))
-            {
-                Debug.Log("[ScreenSystem Setup] GlobalPanelSettings already exists at: " + panelSettingsPath);
-                return;
-            }
+                return false;
 
             try
             {
@@ -317,7 +368,7 @@ namespace ScreenSystem.Editor
                 if (panelSettings == null)
                 {
                     Debug.LogError("[ScreenSystem Setup] Failed to create PanelSettings instance");
-                    return;
+                    return false;
                 }
 
                 // Configure PanelSettings for mobile UI
@@ -332,10 +383,12 @@ namespace ScreenSystem.Editor
 
                 Debug.Log($"[ScreenSystem Setup] GlobalPanelSettings created at: {panelSettingsPath}");
                 Debug.Log("[ScreenSystem Setup] Assign this to all UIDocument components in UIToolkit screens");
+                return true;
             }
             catch (System.Exception ex)
             {
                 Debug.LogError($"[ScreenSystem Setup] Failed to create GlobalPanelSettings: {ex.Message}");
+                return false;
             }
         }
 
@@ -372,13 +425,16 @@ namespace ScreenSystem.Editor
 
         // Screens and layers load through Addressables. A new project has no Addressables settings until something
         // creates them, so Setup does, before anything marks a prefab Addressable.
-        private static void EnsureAddressablesSettings()
+        // Returns true if it created them.
+        private static bool EnsureAddressablesSettings()
         {
             if (AddressableAssetSettingsDefaultObject.SettingsExists)
-                return;
+                return false;
 
-            if (AddressableAssetSettingsDefaultObject.GetSettings(true) != null)
-                Debug.Log("[ScreenSystem Setup] Created the Addressables settings in Assets/AddressableAssetsData.");
+            if (AddressableAssetSettingsDefaultObject.GetSettings(true) == null)
+                return false;
+            Debug.Log("[ScreenSystem Setup] Created the Addressables settings in Assets/AddressableAssetsData.");
+            return true;
         }
 
         private static void RemoveComponent<T>(GameObject gameObject) where T : Component
