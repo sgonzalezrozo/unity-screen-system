@@ -4,6 +4,16 @@ All notable changes to this package are documented in this file.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
+### Added
+
+- `ScreenSystemSetup.SetupProjectNonInteractive(options)`: the whole **Tools > Screen System > Setup** without dialogs, for batch mode and tools that set up a project. It creates or repairs the folders, settings and registry, the ScreenSystem prefab with its backdrop, `GlobalPanelSettings` and the Addressables settings, and returns what it created. `CreateSpecialScreens` replaces the special screens dialog. The menu runs it and then shows its dialogs, as before.
+
+### Fixed
+
+- `GlobalPanelSettings` is created when it's missing even if the ScreenSystem prefab already exists. It was only created together with a new prefab.
+
 ### Fixed
 
 - A screen created in batch mode (`ScreenAuthoring.CreateScreen`, `-executeMethod`) gets its `ScreenIds` constant in the same run. `ScreenIds` was written from an `EditorApplication.delayCall`, which never runs before a batch mode run exits, so code that used the new screen's id didn't compile until the Editor was opened.
