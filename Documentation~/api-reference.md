@@ -85,6 +85,8 @@ await screens.GoTo(ScreenIds.ShopDetail);
 
 `ScreenIds` has one constant per screen, named after it and holding its ID. It's regenerated when a `ScreenDefinition` is created, renamed or deleted, so a renamed or deleted screen breaks the code that uses it at compile time instead of failing at runtime. **Generate Screen IDs** and **Screen IDs Path** in [`ScreenSystemSettings`](editor-tools.md#settings) turn it off or move it; put it inside your assembly definition's folder if your code is in one.
 
+A screen can have its constant before it exists: list it in `ScreenIds.declared.json`, next to `ScreenIds` (`{"screens": [{"name": "Store", "id": "Store_Store"}]}`, the ID being the one the screen will get, `Feature_ScreenName`). Its constant stays until a `ScreenDefinition` with that ID replaces it. A tool that plans several screens at once uses it so that code navigating to a screen built later compiles.
+
 ## Navigation behavior
 
 - **Going to a screen already in the stack:** `GoTo` works like `PopTo`. It removes every screen above that one from the stack, hides them, and shows it again. This is by design: the stack never holds the same screen twice.

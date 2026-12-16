@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -14,10 +15,30 @@ namespace ScreenSystem.Editor
     /// Each constant is named after the screen and holds its ScreenId, which doesn't change when the prefab is
     /// renamed. Renaming or deleting a screen breaks the code that uses it, at compile time instead of at runtime.
     /// Regenerated when ScreenDefinitions change, and written only when the content changes.
+    /// <para>
+    /// Screens can also be declared before they exist, in <c>ScreenIds.declared.json</c> next to ScreenIds
+    /// (<see cref="DeclaredPath"/>): a tool that plans several screens at once lists each one's name and ID, and code
+    /// that navigates to a screen built later compiles from the start. A declared screen keeps its constant until a
+    /// ScreenDefinition with its ID replaces it.
+    /// </para>
     /// </summary>
     public static class ScreenIdsGenerator
     {
         public const string ClassName = "ScreenIds";
+
+        /// <summary>A screen declared before its ScreenDefinition exists: its constant's name and its ScreenId.</summary>
+        [Serializable]
+        public class DeclaredScreen
+        {
+            public string name;
+            public string id;
+        }
+
+        [Serializable]
+        private class DeclaredScreens
+        {
+            public List<DeclaredScreen> screens = new();
+        }
 
         private static readonly HashSet<string> Keywords = new()
         {
@@ -45,7 +66,7 @@ namespace ScreenSystem.Editor
                 return false;
 
             string path = string.IsNullOrWhiteSpace(settings.ScreenIdsPath) ? ScreenSystemSettings.DefaultScreenIdsPath : settings.ScreenIdsPath;
-            string code = Generate(registry.Screens);
+            string code = Generate(registry.Screens, ReadDeclared(DeclaredPath(path)));
             if (File.Exists(path) && File.ReadAllText(path) == code)
                 return false;
 
@@ -59,13 +80,46 @@ namespace ScreenSystem.Editor
             return true;
         }
 
-        /// <summary>The C# source for these screens. Pure, so it can be tested.</summary>
-        public static string Generate(IEnumerable<ScreenDefinition> screens)
+        /// <summary>Where the screens declared for ScreenIds at <paramref name="screenIdsPath"/> are listed.</summary>
+        public static string DeclaredPath(string screenIdsPath)
+            => Path.ChangeExtension(screenIdsPath, null) + ".declared.json";
+
+        /// <summary>
+        /// The screens declared in the file at <paramref name="path"/>: <c>{"screens": [{"name": "Home", "id": "Home_Home"}]}</c>.
+        /// None when the file is missing; a file that doesn't parse is reported and ignored.
+        /// </summary>
+        public static List<DeclaredScreen> ReadDeclared(string path)
         {
-            List<ScreenDefinition> sorted = screens
-                .Where(s => s != null && !string.IsNullOrEmpty(s.ScreenId))
-                .OrderBy(s => s.ScreenName, System.StringComparer.Ordinal)
-                .ThenBy(s => s.ScreenId, System.StringComparer.Ordinal)
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                return new List<DeclaredScreen>();
+
+            try
+            {
+                return JsonUtility.FromJson<DeclaredScreens>(File.ReadAllText(path))?.screens ?? new List<DeclaredScreen>();
+            }
+            catch (ArgumentException exception)
+            {
+                Debug.LogWarning($"[ScreenSystem] {path} isn't valid JSON, so its screens aren't in ScreenIds: {exception.Message}");
+                return new List<DeclaredScreen>();
+            }
+        }
+
+        /// <summary>
+        /// The C# source for these screens, and for the declared screens that no ScreenDefinition has yet. Pure, so it
+        /// can be tested.
+        /// </summary>
+        public static string Generate(IEnumerable<ScreenDefinition> screens, IEnumerable<DeclaredScreen> declared = null)
+        {
+            List<ScreenDefinition> real = screens.Where(s => s != null && !string.IsNullOrEmpty(s.ScreenId)).ToList();
+            HashSet<string> realIds = new(real.Select(s => s.ScreenId));
+            List<(string name, string id, string summary)> sorted = real
+                .Select(s => (name: s.ScreenName, id: s.ScreenId, summary: Summary(s)))
+                .Concat((declared ?? Enumerable.Empty<DeclaredScreen>())
+                    .Where(d => d != null && !string.IsNullOrEmpty(d.id) && !realIds.Contains(d.id))
+                    .GroupBy(d => d.id).Select(g => g.First())
+                    .Select(d => (name: d.name, id: d.id, summary: "Declared, not created yet")))
+                .OrderBy(s => s.name, StringComparer.Ordinal)
+                .ThenBy(s => s.id, StringComparer.Ordinal)
                 .ToList();
 
             StringBuilder code = new();
@@ -77,13 +131,11 @@ namespace ScreenSystem.Editor
             code.AppendLine("    {");
 
             HashSet<string> used = new();
-            foreach (ScreenDefinition screen in sorted)
+            foreach ((string screenName, string id, string summary) in sorted)
             {
-                string name = UniqueIdentifier(Identifier(string.IsNullOrEmpty(screen.ScreenName) ? screen.ScreenId : screen.ScreenName), used);
-                string path = AssetDatabase.GetAssetPath(screen);
-                string where = string.IsNullOrEmpty(path) ? "" : $", {path}";
-                code.AppendLine($"        /// <summary>{screen.ScreenType}{where}</summary>");
-                code.AppendLine($"        public const string {name} = \"{Escape(screen.ScreenId)}\";");
+                string name = UniqueIdentifier(Identifier(string.IsNullOrEmpty(screenName) ? id : screenName), used);
+                code.AppendLine($"        /// <summary>{summary}</summary>");
+                code.AppendLine($"        public const string {name} = \"{Escape(id)}\";");
                 code.AppendLine();
             }
 
@@ -93,6 +145,12 @@ namespace ScreenSystem.Editor
             code.AppendLine("    }");
             code.AppendLine("}");
             return code.ToString();
+        }
+
+        private static string Summary(ScreenDefinition screen)
+        {
+            string path = AssetDatabase.GetAssetPath(screen);
+            return string.IsNullOrEmpty(path) ? screen.ScreenType.ToString() : $"{screen.ScreenType}, {path}";
         }
 
         /// <summary>A valid C# identifier for a screen name: invalid characters become _, keywords get @.</summary>

@@ -54,6 +54,11 @@ namespace ScreenSystem.Editor
                 }
             }
 
+            // The declared screens stay next to ScreenIds.
+            string declaredFrom = ScreenIdsGenerator.DeclaredPath(from), declaredTo = ScreenIdsGenerator.DeclaredPath(to);
+            if (File.Exists(declaredFrom) && !File.Exists(declaredTo))
+                AssetDatabase.MoveAsset(declaredFrom, declaredTo);
+
             settings.ScreenIdsPath = to;
             EditorUtility.SetDirty(settings);
             AssetDatabase.SaveAssets();

@@ -4,6 +4,10 @@ All notable changes to this package are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Screens declared before they exist: `ScreenIds.declared.json`, next to `ScreenIds` (`{"screens": [{"name": "Home", "id": "Home_Home"}]}`), adds a constant for each listed screen that no `ScreenDefinition` has yet, so code that navigates to a screen built later compiles from the start. A tool that plans several screens at once writes it. When the screen is created with that ID, its definition replaces the declaration under the same constant. The file is optional, regenerates `ScreenIds` when it changes, and moves with `ScreenIds`. `ScreenIdsGenerator.Generate` takes the declared screens, and `DeclaredPath` and `ReadDeclared` find and read them.
+
 ## [0.8.0] - 2026-12-15
 
 ### Added

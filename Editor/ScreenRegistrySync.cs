@@ -36,7 +36,9 @@ namespace ScreenSystem.Editor
         {
             for (int i = 0; i < paths.Length; i++)
             {
-                if (paths[i].EndsWith(".asset", System.StringComparison.OrdinalIgnoreCase))
+                // A ScreenDefinition, or the screens declared for ScreenIds (ScreenIds.declared.json).
+                if (paths[i].EndsWith(".asset", System.StringComparison.OrdinalIgnoreCase)
+                    || paths[i].EndsWith(".declared.json", System.StringComparison.OrdinalIgnoreCase))
                     return true;
             }
 

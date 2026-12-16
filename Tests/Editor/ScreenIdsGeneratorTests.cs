@@ -56,6 +56,48 @@ namespace ScreenSystem.Tests
             StringAssert.DoesNotContain("NoId", code);
         }
 
+        private static ScreenIdsGenerator.DeclaredScreen Declared(string name, string id)
+            => new() { name = name, id = id };
+
+        [Test]
+        public void ADeclaredScreenHasItsConstantBeforeItExists()
+        {
+            string code = ScreenIdsGenerator.Generate(new[] { Screen("Home", "Home_Home") }, new[] { Declared("Store", "Store_Store") });
+
+            StringAssert.Contains("public const string Home = \"Home_Home\";", code);
+            StringAssert.Contains("/// <summary>Declared, not created yet</summary>", code);
+            StringAssert.Contains("public const string Store = \"Store_Store\";", code);
+        }
+
+        [Test]
+        public void ACreatedScreenReplacesItsDeclarationWithTheSameConstant()
+        {
+            ScreenIdsGenerator.DeclaredScreen[] declared = { Declared("Home", "Home_Home"), Declared("Store", "Store_Store") };
+            string before = ScreenIdsGenerator.Generate(new ScreenDefinition[0], declared);
+            string after = ScreenIdsGenerator.Generate(new[] { Screen("Store", "Store_Store") }, declared);
+
+            StringAssert.Contains("public const string Store = \"Store_Store\";", before);
+            StringAssert.Contains("public const string Store = \"Store_Store\";", after);
+            StringAssert.DoesNotContain("Store_2", after);
+            StringAssert.Contains("/// <summary>Fullscreen</summary>", after);
+        }
+
+        [Test]
+        public void DeclarationsWithoutIdOrRepeatedAreSkipped()
+        {
+            string code = ScreenIdsGenerator.Generate(new ScreenDefinition[0], new[] { Declared("A", "F_A"), Declared("A", "F_A"), Declared("B", "") });
+
+            StringAssert.Contains("public const string A = \"F_A\";", code);
+            StringAssert.DoesNotContain("A_2", code);
+            StringAssert.DoesNotContain(" B ", code);
+        }
+
+        [Test]
+        public void TheDeclaredFileIsNextToScreenIds()
+        {
+            Assert.AreEqual("Assets/Client/ScreenIds.declared.json", ScreenIdsGenerator.DeclaredPath("Assets/Client/ScreenIds.cs"));
+        }
+
         [TestCase("ShopMain", "ShopMain")]
         [TestCase("Shop Main", "Shop_Main")]
         [TestCase("2Players", "_2Players")]
